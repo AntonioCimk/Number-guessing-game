@@ -1,0 +1,661 @@
+#Number guessing game
+import random
+import time
+import os
+import math
+import sys
+import select
+import termios
+import tty
+import textwrap
+import stat
+
+bank_balance = 1000  
+game_balance = 0    
+
+def lock_script():
+    current_file = os.path.realpath(__file__)
+    os.chmod(current_file, stat.S_IREAD)
+    print(f"{G}[System]: Script locked in Read-Only mode.{W}")
+
+def end_session(score, total_correct):
+    cls_screen()
+    print(f"{C}========================================{W}")
+    print(f"{C}           SESSION COMPLETE!            {W}")
+    print(f"{C}========================================{W}")
+    print(f"\n    {B}Final Score:{W}     {Y}{score}{W}")
+    print(f"    {B}Total Correct:{W}   {G}{total_correct}{W}")
+    
+    if score < 50: rank = "Novice"
+    elif score < 150: rank = "Pro"
+    else: rank = "Legend"
+    
+    print(f"    {B}Your Rank:{W}       {C}{rank}{W}")
+    print(f"\n{C}========================================{W}")
+    input(f"\n{B}Press Enter to return to menu...{W}")
+ 
+
+def gambling_mode(balance):
+    loading(0.005)
+    current_balance = balance   
+    
+    while current_balance > 0:
+        cls_screen()
+        print(f"{C}========================================{W}")
+        print(f"{C}           GAMBLING MODE                {W}")
+        print(f"{C}========================================{W}")
+        print(f" {G}MATCH: 15x{W} | {G}±2: 3x{W} | {Y}±5: 1.5x{W} | {B}±10: 0.5x{W}")
+        print(f"{C}----------------------------------------{W}")
+        print(f"     CURRENT BALANCE: {Y}${current_balance}{W}")
+        print(f"{C}========================================{W}")
+        
+        try:
+            bet_input = input(f"\n{B}Enter your bet (or 'Q' to quit): {W}").lower()
+            if bet_input == 'q': 
+                break
+            
+            bet = int(bet_input)
+            if bet > current_balance or bet <= 0:
+                print(f"{R}Invalid bet amount!{W}")
+                time.sleep(1)
+                continue
+         
+        except ValueError:
+            invalid("bet amount")
+            continue
+        
+        current_balance -= bet        
+        lucky_num = random.randrange(1, 101)
+        print(f"\n{B}Bet placed: {Y}${bet}{W}")
+        
+        guess_str = input(f"{B}Enter your one-and-only guess (1-100): {W}")
+        
+        try:
+            guess = int(guess_str)
+            diff = abs(guess - lucky_num)
+            
+            print(f"\n{C}The number was: {W}{G}{lucky_num}{W}")
+            
+            if guess == lucky_num:
+                payout = bet * 15 
+                print(f"{G}*** JACKPOT! (15x) ***{W}")
+                print(f"Perfect match! You won {Y}${payout}{W}")
+            
+            elif diff <= 2:
+                payout = int(bet * 3)
+                print(f"{G}Extremely Close! (3x){W}")
+                print(f"You won {Y}${payout}{W}")
+            
+            elif diff <= 5:
+                payout = int(bet * 1.5)
+                print(f"{G}Very Close! (1.5x){W}")
+                print(f"You won {Y}${payout}{W}")
+            
+            elif diff <= 10:
+                payout = int(bet * 0.5)
+                print(f"{B}Consolation Prize (0.5x){W}")
+                print(f"You got back {Y}${payout}{W}")
+            
+            else:
+                payout = 0
+                print(f"{R}Too far off! You lost ${bet}.{W}")            
+            
+            current_balance += payout
+            input(f"\n{B}Press Enter to continue...{W}")
+            
+        except ValueError:
+            invalid("guess")
+            current_balance += bet  
+
+    if current_balance <= 0:
+        print(f"\n{R}GAME OVER: You are bankrupt!{W}")
+        time.sleep(2)
+        
+    return current_balance
+
+C = "\033[96m"  # Cyan 
+G = "\033[92m"  # Green
+Y = "\033[93m"  # Yellow 
+R = "\033[91m"  # Red
+B = "\033[94m"  # Blue
+W = "\033[0m"   # White
+
+def display_instruction(title, content):
+    cls_screen()
+    print(f"{C}{'='*65}{W}")
+    print(f"{C}{title.center(65)}{W}")
+    print(f"{C}{'='*65}{W}\n")
+    
+    wrapped = textwrap.fill(content, width=60)
+    
+    for line in wrapped.split('\n'):
+        highlighted = line.replace("10 points", f"{G}10 points{W}") \
+                  .replace("Hard mode", f"{R}Hard mode{W}") \
+                  .replace("Hard Mode", f"{R}Hard Mode{W}") \
+                  .replace("Competitive Mode", f"{C}Competitive Mode{W}") \
+                  .replace("limited number", f"{R}limited number{W}") \
+                  .replace("time limit", f"{R}time limit{W}") \
+                  .replace("difficulty level", f"{Y}difficulty level{W}") \
+                  .replace("streak", f"{Y}streak{W}") \
+                  .replace("penalty", f"{R}penalty{W}") \
+                  .replace("penalties", f"{R}penalties{W}") \
+                  .replace("correct guess", f"{G}correct guess{W}") \
+                  .replace("$100", f"{Y}$100{W}") \
+                  .replace("lucky number", f"{C}lucky number{W}") \
+                  .replace("Easy mode", f"{G}Easy mode{W}") \
+                  .replace("Medium mode", f"{Y}Medium mode{W}") \
+                  .replace("guesses", f"{B}guesses{W}")
+
+        print(f"    {highlighted}")
+    
+    print(f"\n{C}{'='*65}{W}")
+    input(f"\n{B}  [ Press ENTER to go back to modes ]  {W}")
+    cls_screen()
+
+
+
+instructions = {
+    "1": ("Normal Mode", "Just play normally, show you guess count, time played and score if done."),
+    "2": ("Custom Mode", """The player can fully customize the game settings, including the number range, time limit per guess, or both. Player can add control over number of attempts—either limited guesses (challenge mode) or unlimited (practice mode). The player could also toggle hints, like enabling/disabling “higher/lower” feedback or even adjusting how detailed hints are. Another layer is reward/risk settings if you combine it with gambling mode. The player could customize payout multipliers, penalties, or starting balance, effectively designing their own game economy. However, Custom Mode does not affect your main balance or stats."""),
+    "3": ("Endless Mode", """Keep guessing until you get the correct number. The game tracks how many attempts you used and shows it at the end of the round. After that, a new round starts automatically, and you can continue playing or choose to quit."""),
+    "4": ("Hard Mode", """You are given a limited number of guesses based on the chosen difficulty. You must also guess within a time limit determined by the difficulty level."""),
+    "5": ("Competitive Mode", """Play within a fixed total time of 5 to 10 minutes. Your goal is to guess as many lucky numbers as possible before time runs out. Each lucky number gives you up to 15 guesses, along with a difficulty-based time limit per guess. On Easy mode, each guess starts with 20 seconds, and after every 3 correct guesses, the time per guess reduces by 10 seconds. If you fail to guess the number within the allowed time or use up all 15 guesses, your score is reduced by 2 points on Easy, 3 points on Medium, and 5 points on Hard. Wrong guesses do not deduct points as long as you eventually guess correctly. Each correct guess rewards 10 points."""),
+    "6": ("Gambling Mode", """The player begins with a fixed balance—say $100. Before guessing, the player must decide how much money to bet. Once the bet is placed, the player guesses a number within a defined range. The game then generates a random number, just like in the original version. What changes is how the outcome is evaluated. Rather than only rewarding an exact guess, the game can measure how close the player was. If the guess matches exactly, the reward is large, often several times the bet. If the guess is close within a small range, the player still earns a smaller profit."""),
+}
+
+def timed_input(prompt, guess_timeout, session_start=None, total_duration=None):
+    fd = sys.stdin.fileno()
+    old_settings = termios.tcgetattr(fd)
+    
+    try:
+        tty.setraw(fd)
+        input_str = ""
+        guess_start = time.time()
+        
+        while True:
+            current_time = time.time()                      
+            remaining_guess = guess_timeout - (current_time - guess_start)            
+            global_timer_display = ""
+            
+            if session_start is not None and total_duration is not None:
+                remaining_global = total_duration - (current_time - session_start)
+                                
+                if remaining_global <= 0:
+                    sys.stdout.write("\n\n=== TOTAL SESSION TIME EXPIRED! ===\n")
+                    return "SESSION_END"
+                
+                mins, secs = divmod(max(0, int(remaining_global)), 60)
+                global_timer_display = f"[{mins:02d}:{secs:02d}] "
+           
+            sys.stdout.write(f"\r\x1b[K{global_timer_display}{prompt} ({int(remaining_guess)}s): {input_str}")
+            sys.stdout.flush()
+
+            if remaining_guess <= 0:
+                sys.stdout.write("\nTime's up for this guess!\n")
+                return None
+
+            rlist, _, _ = select.select([sys.stdin], [], [], 0.1)
+            if rlist:
+                char = sys.stdin.read(1)
+
+                if char in ('\r', '\n'):
+                    sys.stdout.write("\n")
+                    return input_str
+                
+
+                elif char in ('\x7f', '\b'):
+                    input_str = input_str[:-1]
+                
+                elif ord(char) >= 32:
+                    input_str += char
+                    
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+def invalid(thing="option", clear_screen = True):
+    if clear_screen:
+        cls_screen()
+    print(f"Invalid {thing}!", end="", flush=True)
+    time.sleep(1)
+    print("\r" + " " * 50, end="", flush=True)
+    print("\r", end="")
+            
+def cls_screen():
+    os.system("cls" if os.name == "nt" else "clear")
+    time.sleep(0.5)
+
+def loading(delay):
+    for i in range(1, 101):
+        print(f"Loading: {i}%", end="\r", flush=True)
+        time.sleep(delay)
+
+def decoration():
+    print("======Number guessing game======\n\n")
+
+loading(0.02)
+while True:
+    cls_screen()
+    print(f"{C}========================================{W}")
+    print(f"{C}      NUMBER GUESSING GAME v1.0         {W}")
+    print(f"{C}========================================{W}")
+    
+    options = {
+        "1": f"{G}Play Game{W}",
+        "2": f"{B}How to Play?{W}",
+        "3": f"{Y}Deposit Funds{W}",
+        "4": f"{Y}Withdraw{W}",
+        "5": f"{R}Exit{W}"
+    }
+    
+    for key, value in options.items():
+        print(f"  {C}[{key}]{W} {value}")
+    
+    print(f"{C}========================================{W}")
+    choice = input(f"\n{B}Choose an option: {W}")
+    cls_screen()
+    
+    if choice == "1":
+        loading(0.01)
+        while True:
+            cls_screen()
+            print(f"{C}========================================{W}")
+            print(f"{C}           SELECT GAME MODE             {W}")
+            print(f"{C}========================================{W}")
+            
+            modes = [
+                (f"{G}Normal Mode{W}", "Standard balance & rules"),
+                (f"{B}Custom Mode{W}", "Modify limits & hints"),
+                (f"{Y}Endless Mode{W}", "Continuous round play"),
+                (f"{R}Hard Mode{W}", "Limited time & guesses"),
+                (f"{C}Competitive Mode{W}", "High-speed score attack"),
+                (f"{G}Gambling Mode{W}", "Bet money on guesses"),
+                (f"{W}Back{W}", "Return to main menu")
+            ]
+            
+            for i, (name, desc) in enumerate(modes, 1):                
+                print(f"  {G}{i}.{W} {name: <25} {W}| {B}{desc}{W}")
+                
+            print(f"{C}========================================{W}")
+            mode_choice = input(f"\n{B}Choose mode: {W}")
+
+            if mode_choice == "7":
+                break
+            if mode_choice not in ["1","2","3","4","5","6"]:
+                invalid()
+                continue
+
+                        
+            def normal_mode(range_max=100, start_score=10, endless=False, show_hints=True, time_per_guess=None, max_attempts=None):  
+                loading(0.005)  
+                score = start_score  
+                
+                playing_endless = True
+                while playing_endless:
+                    lucky_num = random.randrange(range_max)  
+                    count = 0  
+                    start_time = time.time()  
+                    found = False
+                   
+                    while not found:
+                        try:
+                            if time_per_guess:
+                                guess_input = timed_input(f"{B}Enter your guess (Q to quit){W}", time_per_guess)
+                            else:
+                                guess_input = input(f"{B}Enter your guess (Q to quit): {W}")
+            
+                            if guess_input is not None and guess_input.lower() == 'q':
+                                print(f"\n{Y}Quitting round... Returning to menu.{W}")
+                                time.sleep(1)
+                                return
+            
+                            if guess_input is None or guess_input == "":
+                                if time_per_guess:
+                                    print("\nToo slow! -2 Points")
+                                    score = max(0, score - 2)
+                                else:
+                                    invalid("input")
+                                continue
+                            
+                            guess = int(guess_input)
+                            count += 1
+                            difference = abs(guess - lucky_num)
+            
+                            if guess == lucky_num:
+                                print(f"{G}D-...Damn! You found the lucky number!{W}")
+                                score += 5
+                                total_time = time.time() - start_time
+                                mins, secs = divmod(int(total_time), 60)
+                                
+                                print(f"Final Score: {score} | Time: {mins}m {secs}s | Attempts: {count}")
+                                found = True
+                                break 
+            
+                            else:
+                                score = max(0, score - 1)
+                                print(f"{R}Wrong! Score: {score}{W}")
+                                
+                                if max_attempts is not None:
+                                    remaining = max_attempts - count
+                                    if remaining <= 0:
+                                        print(f"\n{R}GAME OVER! Out of guesses.{W} The number was: {G}{lucky_num}{W}")
+                                        found = True 
+                                        break
+                                    else:
+                                        color = G if remaining > 5 else Y if remaining > 2 else R
+                                        print(f"Attempts remaining: {color}{remaining}{W}")
+            
+                                if show_hints:
+                                    if difference <= 5: print(f"{G}You're extremely close!{W}")
+                                    elif difference <= 20: print(f"{Y}Getting close.{W}")
+                                    
+                                    hint_dir = f"Higher than {guess}" if guess < lucky_num else f"Lower than {guess}"
+                                    print(f"{B}Hint: {hint_dir}{W}\n")
+            
+                        except ValueError:
+                            invalid("input")
+            
+                    if endless and found:
+                        again = input(f"\n{B}Another round? (yes/no): {W}").lower()
+                        if again != "yes":
+                            playing_endless = False
+                    else:
+                        if found: 
+                            input(f"\n{B}Press Enter to return to menu...{W}")
+                        playing_endless = False
+                
+                cls_screen()
+
+                
+            def competitive_mode(difficulty):
+                if difficulty == "easy":
+                    guess_time_start, time_reduction, penalty = 20, 10, 2
+                elif difficulty == "medium":
+                    guess_time_start, time_reduction, penalty = 15, 5, 3
+                else: 
+                    guess_time_start, time_reduction, penalty = 5, 2, 5
+            
+                total_game_duration = 10 * 60  
+                session_start = time.time()
+                
+                total_score = 0
+                correct_guesses = 0
+                current_streak = 0 
+                
+                while True:
+                    if time.time() - session_start >= total_game_duration:
+                        return end_session(total_score, correct_guesses)
+            
+                    lucky_num = random.randrange(100)
+                    attempts_left = 15
+                    current_guess_time = guess_time_start - time_reduction if current_streak >= 3 else guess_time_start
+                        
+                    print(f"\n{C}========================================{W}")
+                    print(f"{C} SCORE: {Y}{total_score: <5}{C} | STREAK: {G}{current_streak: <5}{C} | GOAL: 100{W}")
+                    print(f"{C}========================================{W}")
+            
+                    found = False
+                    while attempts_left > 0:
+                        prompt_text = f"{B}Guess (Q to quit){W}"
+                        guess_str = timed_input(prompt_text, current_guess_time, session_start, total_game_duration)
+            
+                        if guess_str == "SESSION_END":
+                            return end_session(total_score, correct_guesses)
+            
+                        if guess_str is not None and guess_str.lower() == 'q':
+                            print(f"\n{Y}Exiting Competitive Mode...{W}")
+                            time.sleep(1)
+                            return end_session(total_score, correct_guesses)
+            
+                        if guess_str is None: 
+                            print(f"\n{R} !!! TOO SLOW !!! Penalty: -{penalty}{W}")
+                            total_score = max(0, total_score - penalty)
+                            current_streak = 0 
+                            time.sleep(1)
+                            break 
+            
+                        try:
+                            guess = int(guess_str)
+                            attempts_left -= 1
+                            if guess == lucky_num:
+                                print(f"{G} ★ CORRECT! +10 Points{W}")
+                                total_score += 10
+                                correct_guesses += 1
+                                current_streak += 1
+                                found = True
+                                time.sleep(0.8)
+                                break
+                            else:
+                                hint = f"{B}Higher!{W}" if guess < lucky_num else f"{Y}Lower!{W}"
+                                print(f"{hint} | {B}Attempts: {attempts_left}{W}")
+                        except ValueError:
+                            invalid("input", clear_screen=False)
+            
+                    if not found and attempts_left == 0:
+                        print(f"\n{R} OUT OF GUESSES!{W} Number: {G}{lucky_num}{W} | {R}Penalty: -{penalty}{W}")
+                        total_score = max(0, total_score - penalty)
+                        current_streak = 0
+                        time.sleep(1.5)
+
+            if mode_choice == "1":
+              cls_screen()
+              normal_mode(range_max=100, start_score=10, endless=False, show_hints=True, time_per_guess=None, max_attempts=None)
+              
+            elif mode_choice == "2":
+               cls_screen()
+               def config_header(step, title):
+                   cls_screen()
+                   print(f"{C}========================================{W}")
+                   print(f"{C}       CUSTOM CONFIG: STEP {step}/6       {W}")
+                   print(f"{C}       {title.upper(): <25}       {W}")
+                   print(f"{C}========================================{W}\n")
+
+               loading(0.005)
+               
+               while True:
+                    config_header(1, "Number Range")
+                    print(f"Define the difficulty of the search.")
+                    try:
+                        range_max = int(input(f"\n{B}Enter max number {W}(10–10000): "))
+                        if 10 <= range_max <= 10000: break
+                        else: print(f"{R}Range out of bounds!{W}"); time.sleep(1)
+                    except ValueError: invalid("input")
+                               
+               while True:
+                    config_header(2, "Starting Score")
+                    print(f"Higher scores act as a safety net.")
+                    try:
+                        start_score = int(input(f"\n{B}Starting score {W}(10–100): "))
+                        if 10 <= start_score <= 100: break
+                        else: print(f"{R}Score must be 10–100!{W}"); time.sleep(1)
+                    except ValueError: invalid("input")
+                
+               while True:
+                    config_header(3, "Hints Toggle")
+                    hints_input = input(f"{B}Enable 'Higher/Lower' hints? {W}(yes/no): ").lower()
+                    if hints_input in ["yes", "no"]:
+                        hints = (hints_input == "yes")
+                        break
+                    else: invalid("input")
+                
+               while True:
+                    config_header(4, "Time Limit")
+                    toggle = input(f"{B}Enable time limit per guess? {W}(yes/no): ").lower()
+                    if toggle in ["yes", "no"]:
+                        guess_time_toggle = (toggle == "yes")
+                        break
+                    else: invalid("input")
+                
+               if guess_time_toggle:
+                    while True:
+                        config_header(4, "Time Limit")
+                        try:
+                            guess_time = int(input(f"{B}Seconds per guess {W}(3–30s): "))
+                            if 3 <= guess_time <= 30: break
+                            else: print(f"{R}Time must be 3–30s!{W}"); time.sleep(1)
+                        except ValueError: invalid("input")
+               else:
+                    guess_time = None
+               
+               while True:
+                   config_header(5, "Guess Limit")
+                   try:             
+                       limit_toggle = input(f"{B}Limit total guesses? {W}(yes/no): ").lower()
+                       if limit_toggle == "yes":
+                            max_guesses = int(input(f"{B}Enter max guesses: {W}"))
+                            break  
+                       elif limit_toggle == "no":
+                            max_guesses = None
+                            break  
+                       else: invalid("input") 
+                   except ValueError: invalid("input")
+
+               while True:
+                   config_header(6, "Economy Mode")
+                   play_gambling = input(f"{B}Play in 'Gambling Simulation'? {W}(yes/no): ").lower()
+                   if play_gambling in ["yes", "no"]: break
+                   invalid("input")
+
+               cls_screen()
+               print(f"{G}Applying custom configurations...{W}")
+               time.sleep(2)
+               cls_screen()
+
+               if play_gambling == "yes":
+                   cls_screen()
+                   print(f"{R}========================================{W}")
+                   print(f"{R}      !!! SIMULATION MODE !!!           {W}")
+                   print(f"{R}========================================{W}")
+                   print(f"\nStarting with {Y}$100{W} fake balance.")
+                   print("No money will be taken from your bank.")
+                   time.sleep(2)
+                   gambling_mode(100) 
+               else:
+                   normal_mode(
+                       range_max=range_max, 
+                       start_score=start_score, 
+                       show_hints=hints, 
+                       time_per_guess=guess_time, 
+                       max_attempts=max_guesses
+                   )
+                                                                  
+            elif mode_choice == "3":
+               cls_screen()
+               print(f"{C}———New Round ———{W}")
+               normal_mode(range_max=150, start_score=10, endless=True, show_hints=True, time_per_guess=None, max_attempts=None)
+               
+            elif mode_choice == "4":
+               cls_screen()
+               loading(0.005)
+               print(f"{R}========================================{W}")
+               print(f"{R}           HARD MODE SELECTION          {W}")
+               print(f"{R}========================================{W}")
+               print(f"  {G}1.{W} Easy   {B}(15 guesses, 20s limit){W}")
+               print(f"  {Y}2.{W} Medium {B}(10 guesses, 15s limit){W}")
+               print(f"  {R}3.{W} Hard   {B}(5 guesses, 5s limit){W}")
+               print(f"{R}========================================{W}")
+               
+               diff = input(f"\n{B}Choose your challenge: {W}")
+                              
+               if diff == "1":
+                   attempts, t_limit = 15, 20
+               elif diff == "2":
+                   attempts, t_limit = 10, 15
+               else:
+                   attempts, t_limit = 5, 5
+                   
+               cls_screen()
+               print(f"{R}——— HARD MODE STARTING ———{W}")
+               time.sleep(1)
+               
+               normal_mode(range_max=150, start_score=10, 
+                           time_per_guess=t_limit, max_attempts=attempts)
+               
+            elif mode_choice == "5":
+                  cls_screen()
+                  loading(0.005)
+                  print("Select Difficulty: \n1. Easy \n2. Medium \n3. Hard")
+                  d_choice = input("> ")
+                  diff_map = {"1": "easy", "2": "medium", "3": "hard"}
+                  cls_screen()
+                  competitive_mode(diff_map.get(d_choice, "easy"))
+                  
+            elif mode_choice == "6":
+                cls_screen()
+                if game_balance <= 0:
+                    print(f"{R}========================================{W}")
+                    print(f"{R}       INSUFFICIENT GAME FUNDS!         {W}")
+                    print(f"{R}========================================{W}")
+                    print(f"\nYour game balance is {Y}$0{W}.")
+                    print(f"Please go to {B}'Deposit Funds'{W} in the main menu")
+                    print("to transfer money from your bank first.")
+                    print(f"\n{R}========================================{W}")
+                    input(f"\n{B}Press Enter to return: {W}")
+                else:
+                    game_balance = gambling_mode(game_balance)
+
+    elif choice == "2":
+     while True:
+        loading(0.005)
+        cls_screen()
+        print(f"{C}========================================{W}")
+        print(f"{C}          HOW TO PLAY: MODES            {W}")
+        print(f"{C}========================================{W}")
+        print(f"  {G}1.{W} Normal Mode")
+        print(f"  {G}2.{W} Custom Mode")
+        print(f"  {G}3.{W} Endless Mode")
+        print(f"  {G}4.{W} Hard Mode")
+        print(f"  {G}5.{W} Competitive Mode")
+        print(f"  {G}6.{W} Gambling Mode")
+        print(f"  {R}Q.{W} Back to Menu")
+        print(f"{C}========================================{W}")
+
+        sub_choice = input(f"\n{B}Select a mode number: {W}").strip().lower()
+
+        if sub_choice in instructions:
+            title, text = instructions[sub_choice]
+            display_instruction(title, text)
+        elif sub_choice == 'q':
+            break
+        else:
+            cls_screen()
+            print(f"{R}Invalid selection!{W}")
+            time.sleep(1)
+            
+    elif choice == "3":
+        cls_screen()
+        print(f"{C}=== DEPOSIT FUNDS ==={W}")
+        print(f"Bank Balance: {Y}${bank_balance}{W}")
+        print(f"Game Balance: {Y}${game_balance}{W}")
+        try:
+            amount = int(input(f"\n{B}Amount to transfer to game: {W}"))
+            if 0 < amount <= bank_balance:
+                bank_balance -= amount
+                game_balance += amount
+                print(f"{G}Transfer Successful!{W}")
+            else:
+                print(f"{R}Insufficient bank funds or invalid amount.{W}")
+        except ValueError: invalid("amount")
+        time.sleep(1.5)
+
+    elif choice == "4":
+        cls_screen()
+        print(f"{C}=== WITHDRAW FUNDS ==={W}")
+        print(f"Game Balance: {Y}${game_balance}{W}")
+        try:
+            amount = int(input(f"\n{B}Amount to return to bank: {W}"))
+            if 0 < amount <= game_balance:
+                game_balance -= amount
+                bank_balance += amount
+                print(f"{G}Transfer Successful!{W}")
+            else:
+                print(f"{R}Insufficient game funds.{W}")
+        except ValueError: invalid("amount")
+        time.sleep(1.5)
+        
+    elif choice == "5":
+        print(f"{C}Goodbye motherfucker black nasty ass bitch!{W}")
+        exit()
+
+    else:
+          invalid()
+lock_script()
